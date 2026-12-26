@@ -1,0 +1,236 @@
+
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#101827">
+<meta name="description" content="Программа продаж Салих">
+<link rel="manifest" href="manifest.json">
+<title>Салих</title>
+<style>
+*{box-sizing:border-box}
+body{
+ margin:0;
+ background:#101827;
+ color:white;
+ font-family:Arial,sans-serif;
+ padding:16px;
+}
+header{
+ background:#1e293b;
+ padding:20px;
+ border-radius:15px;
+ text-align:center;
+}
+h1{margin:0;color:#38bdf8}
+nav{
+ display:grid;
+ grid-template-columns:repeat(2,1fr);
+ gap:12px;
+ margin:20px 0;
+}
+button{
+ border:0;
+ border-radius:12px;
+ padding:15px;
+ background:#2563eb;
+ color:white;
+ font-size:16px;
+ cursor:pointer;
+}
+.card{
+ background:#1e293b;
+ padding:16px;
+ border-radius:14px;
+ margin-bottom:14px;
+}
+input{
+ width:100%;
+ padding:13px;
+ border-radius:9px;
+ border:1px solid #475569;
+ background:#0f172a;
+ color:white;
+ margin:7px 0;
+}
+.green{background:#059669}
+.red{background:#dc2626}
+</style>
+</head>
+<body>
+<header>
+<h1>САЛИХ</h1>
+<p>Программа управления продажами</p>
+</header>
+<nav>
+<button onclick="show('sales')">🛒 Продажа</button>
+<button onclick="show('clients')">👥 Клиенты</button>
+<button onclick="show('products')">📦 Товары</button>
+<button onclick="show('debts')">💰 Долги</button>
+</nav>
+<div id="content"></div>
+<script>
+let clients=JSON.parse(localStorage.getItem('salih_clients')||'[]');
+let products=JSON.parse(localStorage.getItem('salih_products')||'[]');
+let sales=JSON.parse(localStorage.getItem('salih_sales')||'[]');
+
+function save(){
+ localStorage.setItem('salih_clients',JSON.stringify(clients));
+ localStorage.setItem('salih_products',JSON.stringify(products));
+ localStorage.setItem('salih_sales',JSON.stringify(sales));
+}
+function show(page){
+ let c=document.getElementById('content');
+
+ if(page==='clients'){
+ c.innerHTML=`
+ <div class="card">
+ <h2>Добавить клиента</h2>
+ <input id="cn" placeholder="Название магазина">
+ <input id="inn" placeholder="ИНН">
+ <button onclick="addClient()">Сохранить клиента</button>
+ </div>
+ <div class="card"><h2>Мои клиенты</h2>
+ ${clients.map((x,i)=>`<p>${x.name} — ИНН: ${x.inn}
+ <button class="red" onclick="delClient(${i})">Удалить</button></p>`).join('')}
+ </div>`;
+ }
+
+ if(page==='products'){
+ c.innerHTML=`
+ <div class="card">
+ <h2>Добавить товар</h2>
+ <input id="pn" placeholder="Название товара">
+ <input id="price" type="number" placeholder="Цена">
+ <button onclick="addProduct()">Сохранить товар</button>
+ </div>
+ <div class="card"><h2>Ассортимент</h2>
+ ${products.map((x,i)=>`<p>${x.name} — ${x.price} сом
+ <button class="red" onclick="delProduct(${i})">Удалить</button></p>`).join('')}
+ </div>`;
+ }
+
+ if(page==='sales'){
+ c.innerHTML=`
+ <div class="card">
+ <h2>Новая продажа</h2>
+ <select id="client" style="width:100%;padding:12px">
+ ${clients.map((x,i)=>`<option value="${i}">${x.name}</option>`).join('')}
+ </select>
+ <div id="items"></div>
+ <button onclick="addItem()">Добавить товар в чек</button>
+ <button class="green" onclick="makeSale()">Сохранить продажу</button>
+ </div>
+ <div class="card"><h2>История продаж</h2>
+ ${sales.map(x=>`<p>${x.client} — ${x.total} сом (${x.date})</p>`).join('')}
+ </div>`;
+ }
+
+ if(page==='debts'){
+ let debts={};
+ sales.forEach(s=>{
+ if(s.debt>0)debts[s.client]=(debts[s.client]||0)+s.debt;
+ });
+ c.innerHTML='<div class="card"><h2>Долги магазинов</h2>'+
+ Object.entries(debts).map(([n,v])=>`<p>${n}: <b>${v} сом</b></p>`).join('')+
+ (Object.keys(debts).length?'':'Долгов пока нет')+'</div>';
+ }
+}
+function addClient(){
+ let name=document.getElementById('cn').value.trim();
+ let inn=document.getElementById('inn').value.trim();
+ if(!name)return alert('Введите название магазина');
+ clients.push({name,inn});
+ save();
+ show('clients');
+}
+
+function delClient(i){
+ if(confirm('Удалить клиента?')){
+ clients.splice(i,1);
+ save();
+ show('clients');
+ }
+}
+
+function addProduct(){
+ let name=document.getElementById('pn').value.trim();
+ let price=Number(document.getElementById('price').value);
+ if(!name||price<=0)return alert('Введите название и цену');
+ products.push({name,price});
+ save();
+ show('products');
+}
+
+function delProduct(i){
+ products.splice(i,1);
+ save();
+ show('products');
+}
+
+function addItem(){
+ if(!products.length)return alert('Сначала добавьте товары');
+
+ let html=products.map((p,i)=>
+ `<option value="${i}">${p.name} — ${p.price} сом</option>`
+ ).join('');
+
+ let d=document.createElement('div');
+ d.innerHTML=`
+ <select class="prod" style="width:65%;padding:10px">
+ ${html}
+ </select>
+ <input class="qty" type="number" value="1" min="1">
+ `;
+
+ document.getElementById('items').appendChild(d);
+}
+function makeSale(){
+ if(!clients.length)return alert('Добавьте клиента');
+
+ let ci=document.getElementById('client').value;
+ let rows=[...document.querySelectorAll('#items>div')];
+
+ if(!rows.length)return alert('Добавьте товар');
+
+ let total=0;
+
+ rows.forEach(r=>{
+ let p=products[Number(r.querySelector('.prod').value)];
+ let q=Number(r.querySelector('.qty').value);
+
+ if(p&&q>0)total+=p.price*q;
+ });
+
+ if(total<=0)return alert('Проверьте товары');
+
+ let paid=Number(prompt('Сколько оплачено?',total));
+
+ if(!Number.isFinite(paid)||paid<0||paid>total)
+ return alert('Проверьте оплату');
+
+ sales.unshift({
+ client:clients[ci].name,
+ total:total,
+ paid:paid,
+ debt:total-paid,
+ date:new Date().toLocaleDateString('ru-RU')
+ });
+
+ save();
+
+ alert('Продажа сохранена!');
+ show('sales');
+}
+
+show('sales');
+
+if('serviceWorker' in navigator){
+ window.addEventListener('load',()=>{
+ navigator.serviceWorker.register('./sw.js');
+ });
+}
+</script>
+</body>
+</html>
